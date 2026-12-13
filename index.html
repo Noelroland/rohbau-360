@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>360° Rohbau-Vorschau</title>
+<meta name="claude:search" content="A full-screen 360-degree panorama viewer for previewing a finished interior on site, designed for see-through AR display glasses. Drag or turn the phone to look around; a presence slider darkens the image so reality shows through. Dark glass interface with an orange accent, similar to a virtual tour or panorama player.">
+<style>
+:root{color-scheme:dark;--a:#ff8a1f;--ink:#f5f5f7;--mut:rgba(245,245,247,.62);--glass:rgba(28,28,30,.55);--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#v{position:fixed;inset:0;touch-action:none;cursor:grab}
+#v:active{cursor:grabbing}
+#v canvas{display:block;width:100%;height:100%;transition:filter .2s}
+.ui{transition:opacity .4s}
+body.idle .ui{opacity:0;pointer-events:none}
+.g{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);border:1px solid var(--line);border-radius:22px;box-shadow:0 10px 40px rgba(0,0,0,.45)}
+#top{position:fixed;top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+#title{padding:12px 18px}
+#title b{display:block;font-size:17px;font-weight:600;letter-spacing:-.01em}
+#title span{font-size:13px;color:var(--mut)}
+#title i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--a);margin-right:8px;box-shadow:0 0 12px var(--a)}
+#bar{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 28px)}
+.b{min-height:44px;padding:0 16px;border:0;border-radius:16px;background:transparent;cursor:pointer;font-size:15px;font-weight:500;display:flex;align-items:center;gap:8px}
+.b:hover{background:rgba(255,255,255,.08)}
+.b:focus-visible,input:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.b.on{background:var(--a);color:#1a0d00}
+.b svg{width:18px;height:18px}
+#pres{display:flex;align-items:center;gap:10px;padding:0 14px;min-height:44px;font-size:14px;color:var(--mut)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:120px;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--a) var(--p,80%),rgba(255,255,255,.2) var(--p,80%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:#fff}
+#msg{position:fixed;left:50%;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 72px);transform:translateX(-50%);padding:10px 16px;font-size:14px;max-width:min(520px,calc(100% - 28px));text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}
+#msg.show{opacity:1}
+#note{font-size:12px;color:var(--mut);padding:8px 14px;max-width:300px}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-size:14px;color:var(--mut)}
+</style>
+<div id="v"></div>
+<div id="load">Panorama wird geladen …</div>
+<div id="top" class="ui">
+  <div id="title" class="g"><b><i></i>Punkt 1 · Wohnraum</b><span>Blick Richtung Fensterwand</span></div>
+  <div id="note" class="g">Testpanorama (three.js-Beispiel). Auf iPhone: «Gyro» tippen und Telefon bewegen.</div>
+</div>
+<div id="msg" class="g"></div>
+<div id="bar" class="g ui">
+  <button class="b" id="gyro" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Gyro</button>
+  <button class="b" id="cal" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg>Ausrichten</button>
+  <label id="pres">Präsenz <input id="op" type="range" min="15" max="100" value="80" aria-label="Präsenz der Panorama-Ebene"></label>
+  <button class="b" id="fs" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Vollbild</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const box=document.getElementById('v'),msg=document.getElementById('msg');
+const R=new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+box.appendChild(R.domElement);
+const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(75,1,.1,100);
+C.rotation.order='YXZ';
+const geo=new THREE.SphereGeometry(50,96,64);geo.scale(-1,1,1);
+new THREE.TextureLoader().load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/textures/2294472375_24a3b8ef46_o.jpg',t=>{
+  t.encoding=THREE.sRGBEncoding;t.anisotropy=R.capabilities.getMaxAnisotropy();
+  S.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:t})));
+  document.getElementById('load').remove();
+},undefined,()=>{document.getElementById('load').textContent='Panorama konnte nicht geladen werden.'});
+R.outputEncoding=THREE.sRGBEncoding;
+
+let lon=0,lat=0,yawOff=0,gyro=false,dev=null,scr=0;
+function size(){const w=innerWidth,h=innerHeight;R.setSize(w,h);C.aspect=w/h;C.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+
+function say(t){msg.textContent=t;msg.classList.add('show');clearTimeout(say.t);say.t=setTimeout(()=>msg.classList.remove('show'),3500)}
+
+// drag
+let down=null;
+box.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,lon,lat};box.setPointerCapture(e.pointerId)});
+box.addEventListener('pointermove',e=>{if(!down||gyro)return;const k=C.fov/innerHeight;lon=down.lon+(down.x-e.clientX)*k;lat=Math.max(-85,Math.min(85,down.lat+(e.clientY-down.y)*k))});
+box.addEventListener('pointerup',()=>down=null);
+box.addEventListener('wheel',e=>{e.preventDefault();C.fov=Math.max(35,Math.min(100,C.fov+e.deltaY*.04));C.updateProjectionMatrix()},{passive:false});
+
+// gyro
+const Z=new THREE.Vector3(0,0,1),E=new THREE.Euler(),Q0=new THREE.Quaternion(),Q1=new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5)),QY=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);
+const rad=THREE.MathUtils.degToRad;
+function onDev(e){if(e.alpha!=null)dev=e}
+addEventListener('orientationchange',()=>scr=screen.orientation?screen.orientation.angle:(window.orientation||0));
+scr=screen.orientation?screen.orientation.angle:(window.orientation||0);
+async function startGyro(){
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){
+      const p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')throw 0}
+    addEventListener('deviceorientation',onDev);
+    setTimeout(()=>{if(!dev){stopGyro();say('Kein Bewegungssensor gefunden. Mit Finger oder Maus ziehen.')}},1200);
+    gyro=true;document.getElementById('gyro').classList.add('on');say('Telefon bewegen, um sich umzusehen.');
+  }catch(_){say('Bewegungssensor nicht freigegeben. Mit Finger oder Maus ziehen.')}
+}
+function stopGyro(){gyro=false;dev=null;removeEventListener('deviceorientation',onDev);document.getElementById('gyro').classList.remove('on')}
+document.getElementById('gyro').onclick=()=>gyro?stopGyro():startGyro();
+
+// calibrate: current view becomes "facing the QR wall"
+document.getElementById('cal').onclick=()=>{
+  if(gyro&&dev){yawOff=-rad(dev.alpha)}else{lon=0;lat=0}
+  say('Ausgerichtet: Blick zeigt jetzt auf die Wand mit dem QR-Code.');
+};
+
+// presence
+const op=document.getElementById('op');
+function pres(){const v=op.value;R.domElement.style.filter=`brightness(${v/100})`;op.style.setProperty('--p',((v-15)/85*100)+'%')}
+op.oninput=pres;pres();
+
+// fullscreen
+document.getElementById('fs').onclick=async()=>{
+  try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen()}
+  catch(_){say('Vollbild hier nicht möglich – Telefon quer halten, Leisten blenden sich aus.')}
+};
+
+// auto-hide UI
+let idle;function wake(){document.body.classList.remove('idle');clearTimeout(idle);idle=setTimeout(()=>document.body.classList.add('idle'),3500)}
+['pointermove','pointerdown','keydown'].forEach(t=>addEventListener(t,wake));wake();
+
+function loop(){
+  requestAnimationFrame(loop);
+  if(gyro&&dev){
+    E.set(rad(dev.beta),rad(dev.alpha)+yawOff,-rad(dev.gamma),'YXZ');
+    C.quaternion.setFromEuler(E);C.quaternion.multiply(Q1);C.quaternion.multiply(Q0.setFromAxisAngle(Z,-rad(scr)));
+  }else{
+    C.rotation.set(rad(lat),rad(-lon),0);
+  }
+  R.render(S,C);
+}
+loop();
+}
+</script>
+</body>
+</html>
