@@ -51,28 +51,59 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0}button:focu
 .h{font-size:13px;color:var(--o);font-weight:700;margin:14px 0 2px}
 .warn{font-size:13px!important;margin-top:12px!important}
 #load{position:fixed;inset:0;display:grid;place-items:center;color:var(--m);z-index:3}
-@media (max-height:620px){#man{min-height:74px;padding:8px 12px}#md{font-size:24px}#fork{top:calc(96px + var(--st))}}
 #cap{bottom:calc(98px + var(--sb));display:none;padding:9px 14px;border-radius:14px;font-size:14px;font-weight:600;width:min(calc(100% - 92px),520px);left:calc(50% - 32px)}
-@media (min-width:700px){.col{left:calc(16px + env(safe-area-inset-left,0px));transform:none;width:min(390px,44vw)}#man{top:calc(16px + var(--st))}#bot{bottom:calc(16px + var(--sb))}#cap{left:calc(16px + env(safe-area-inset-left,0px));width:min(390px,44vw);bottom:calc(104px + var(--sb))}#side{right:16px;bottom:calc(16px + var(--sb))}
-.sheet{justify-content:flex-start;align-items:flex-end;padding:calc(16px + var(--st)) 16px calc(16px + var(--sb)) calc(16px + env(safe-area-inset-left,0px));background:rgba(0,0,0,.35)}.box{width:min(460px,60vw);border-radius:28px;max-height:100%;padding:22px 20px}}
-@media (min-width:700px) and (min-height:700px){#fork{flex-direction:column}#fork>div{flex:none}}
-</style></head><body>
+#tip{position:fixed;z-index:12;left:50%;top:44%;transform:translateX(-50%);padding:14px 20px;border-radius:18px;font-weight:700;font-size:17px;display:none;text-align:center;max-width:80%}
+/* iPhone Duo keeps a status column on the right: 84 px in a home-screen app */
+:root{--sr:env(safe-area-inset-right,0px);--sl:env(safe-area-inset-left,0px)}
+.col{left:calc((100% - var(--sr) + var(--sl))/2);width:min(calc(100% - 20px - var(--sr) - var(--sl)),600px)}#side{right:calc(12px + var(--sr))}#cap{left:calc((100% - var(--sr) + var(--sl))/2 - 32px);width:min(calc(100% - 92px - var(--sr) - var(--sl)),520px)}
+.box{padding-right:calc(16px + var(--sr))}.x{right:calc(14px + var(--sr))}
+/* short screens: Duo closed, phones on their side */
+@media (max-height:720px){#man{min-height:68px;padding:8px 12px;gap:11px;border-radius:20px}#ic{width:50px;height:50px;border-radius:14px}#ic svg{width:34px;height:34px}#md{font-size:23px}#mt{font-size:16px;margin-top:1px}#ms{font-size:13px;margin-top:1px}
+.op{padding:7px 10px 8px;border-top-width:4px}.op b{font-size:16px}.op p{font-size:15px;margin-top:2px}.op small{font-size:12.5px;margin-top:1px}
+#bot{padding:7px;bottom:calc(8px + var(--sb));border-radius:21px}#bk{width:48px;height:48px;border-radius:14px}.go,#stop{min-height:48px;border-radius:14px;font-size:16px}#i1{font-size:19px}
+#side{bottom:calc(80px + var(--sb));gap:8px}.rnd{width:46px;height:46px}#cap{bottom:calc(78px + var(--sb));padding:7px 12px;font-size:13px}
+.box{padding-top:16px;max-height:94%}.box h1{font-size:24px}.big{min-height:52px;font-size:17px;margin-top:8px}.warn{margin-top:9px!important}.two b{font-size:28px}}
+/* room for a column: Duo open, Duo closed on its side, iPad */
+@media (min-width:580px){:root{--cw:clamp(270px,44vw,380px)}.col{left:calc(14px + var(--sl));transform:none;width:var(--cw)}#man{top:calc(14px + var(--st))}#bot{bottom:calc(14px + var(--sb))}#cap{left:calc(14px + var(--sl));width:var(--cw);bottom:calc(102px + var(--sb))}#side{right:calc(14px + var(--sr));bottom:calc(14px + var(--sb))}
+#fork{flex-direction:column;gap:7px}#fork>div{flex:none}
+.op{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;border-top:0;border-left:6px solid var(--c);padding:9px 12px}.op p{margin:0!important;white-space:nowrap}.op b{margin:0!important;justify-self:end}.op.f b{justify-self:start}.op.f p{justify-self:end}.op small{grid-column:1/-1}.op small+small{margin-top:0}
+.sheet{justify-content:flex-start;align-items:flex-end;padding:calc(12px + var(--st)) calc(14px + var(--sr)) calc(12px + var(--sb)) calc(14px + var(--sl));background:rgba(0,0,0,.35)}.box{width:min(460px,100%);border-radius:26px;max-height:100%;padding:20px 18px}.x{right:14px}}
+@media (min-width:580px) and (max-width:760px){#md{font-size:23px}#mt{font-size:17px}#man{gap:10px;padding:10px 12px}#ic{width:52px;height:52px}#ic svg{width:36px;height:36px}}
+@media (min-width:580px) and (max-height:720px){#cap{bottom:calc(80px + var(--sb))}}
+@media (min-width:580px) and (max-height:450px){#man{min-height:58px;padding:6px 10px;top:8px}#ic{width:44px;height:44px}#md{font-size:20px}#ms{display:none}#bot{bottom:8px}#side{bottom:8px}#cap{bottom:74px;padding:5px 11px;font-size:12.5px}.op{padding:5px 10px}.op small.n{display:none}#fork{gap:5px}}
+/* glass */
+.idle #man,.idle #bot{visibility:hidden}#start .big:first-of-type,#start #gps{margin-top:0}
+:root{--g1:rgba(255,255,255,.2);--g2:rgba(255,255,255,.05);--rim:rgba(255,255,255,.3);--blur:blur(26px) saturate(190%) brightness(.62)}
+.glass{background:linear-gradient(145deg,var(--g1),var(--g2) 46%,rgba(255,255,255,.1)),rgba(18,22,36,.34);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:1px solid var(--rim);box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 -1px 0 rgba(255,255,255,.08),inset 0 0 22px rgba(255,255,255,.05),0 14px 40px rgba(4,8,20,.42)}
+#man,#bot{border-radius:28px}#fork>div{border-radius:22px;border-color:color-mix(in srgb,var(--rim) 60%,transparent)}.box.glass{--g1:rgba(255,255,255,.16);background:linear-gradient(160deg,var(--g1),rgba(255,255,255,.03) 40%,rgba(255,255,255,.07)),rgba(14,18,30,.52)}
+.op{border:0!important;background:linear-gradient(120deg,color-mix(in srgb,var(--c) 52%,transparent),color-mix(in srgb,var(--c) 12%,transparent) 62%)}.op small{color:rgba(255,255,255,.82)}.op .w{color:#ffd0ca}#ms,.st{color:rgba(255,255,255,.82)}
+.tag{box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 8px rgba(0,0,0,.25)}
+#ic,.go,.big.main{background:linear-gradient(160deg,#ffb45c,#ff8a1f 48%,#f26f00);box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -2px 6px rgba(150,55,0,.35),0 8px 22px rgba(255,125,20,.36)}#ic{border-radius:20px}
+#bk,.big:not(.main),.x,.seg,.two>div,.hr>div{background:linear-gradient(150deg,rgba(255,255,255,.22),rgba(255,255,255,.07));border:1px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+#stop{background:linear-gradient(150deg,rgba(255,110,96,.5),rgba(255,70,60,.22));border:1px solid rgba(255,170,160,.4);color:#fff}
+.go,.big,#bk,#stop{border-radius:20px}.seg .on{box-shadow:0 2px 10px rgba(0,0,0,.3)}button:active{transform:scale(.97)}button{transition:transform .12s}
+.st{display:flex;align-items:center;gap:7px;font-size:13px}#dot{flex:none;width:9px;height:9px;border-radius:50%;background:#8a8d98;box-shadow:0 0 8px currentColor}#i2{color:inherit}
+.src{font-size:11.5px!important;margin:8px 0 0!important;opacity:.8}#start .box h1{padding:0}#start.sheet{background:none}
+@media (max-width:579px){#start .box{border-radius:32px;margin:0 10px calc(10px + var(--sb));padding:18px 16px 14px;width:calc(100% - 20px)}}
+@media (max-height:720px){#ic{border-radius:16px}#bot{border-radius:24px}#man{border-radius:23px}}
+@media (min-width:580px){#start .box{width:var(--cw)}}
+</style></head><body class="idle">
 <div id="load">Загружаю склон…</div>
 <canvas id="c"></canvas>
-<div id="man" class="glass col"><div id="ic"></div><div><div id="md">Навигатор</div><div id="mt"></div><div id="ms"></div></div></div>
+<div id="man" class="glass col"><div id="ic"></div><div><div id="md"></div><div id="mt"></div><div id="ms"></div></div></div>
 <div id="fork" class="col"></div>
 <div id="cap" class="glass col" role="status"></div>
+<div id="tip" class="glass" role="status"></div>
 <div id="side">
   <button id="me" class="rnd glass" aria-label="Вернуться ко мне"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 4 21l8-4 8 4z"/></svg></button>
   <button id="wb" class="rnd glass" aria-label="Погода"><span id="wt">Погода</span></button>
   <button id="vo" class="rnd glass" aria-label="Голос"></button>
 </div>
-<div id="bot" class="glass col"><button id="bk" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg></button><div id="info"><div id="i1">—</div><div id="i2"></div></div><button id="stop" style="display:none">Стоп</button><button id="to" class="go">Цель</button></div>
+<div id="bot" class="glass col"><button id="bk" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg></button><div id="info"><div id="i1">—</div><div class="st"><i id="dot"></i><span id="i2">GPS выключен</span></div></div><button id="stop" style="display:none">Стоп</button><button id="to" class="go">Цель</button></div>
 <div id="start" class="sheet on"><div class="box glass">
-  <h1>Навигатор на склоне</h1><p>Просто езжай. Я сам узнаю курорт и трассу, а перед развилкой скажу, куда можно свернуть.</p>
-  <button class="big main" id="resume" style="display:none">Вернуться к карте</button><button class="big main" id="gps">Включить GPS</button><button class="big" id="demo">Посмотреть демо-поездку</button>
-  <p class="warn" id="note">На экран смотри, только когда стоишь у края трассы или едешь на подъёмнике. На ходу слушай голос. Какие трассы сегодня закрыты, приложение не знает: таблички на склоне важнее.</p>
-  <p class="warn">Рельеф: swisstopo. Трассы и подъёмники: © OpenStreetMap contributors. Голос: Supertonic 3.</p>
+  <button class="big main" id="resume" style="display:none">Вернуться к карте</button><button class="big main" id="gps">Включить GPS</button><button class="big" id="demo">Посмотреть демо</button>
+  <p class="warn">На ходу слушай голос, на экран смотри стоя. Закрытые трассы я не вижу: таблички важнее.</p>
+  <p class="src">Рельеф: swisstopo. Трассы: © OpenStreetMap contributors. Голос: Supertonic 3.</p>
 </div></div>
 <div id="dest" class="sheet"><div class="box glass"><button class="x" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg></button><h1>Куда едем?</h1><div class="seg" id="lv"><button data-l="1">Только синие</button><button data-l="2">+ красные</button><button data-l="3">Все</button></div><div id="dl"></div></div></div>
 <div id="wx" class="sheet"><div class="box glass"><button class="x" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg></button><h1 id="wh">Погода</h1><div id="wd"></div></div></div>

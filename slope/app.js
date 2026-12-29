@@ -31,7 +31,7 @@ $('me').onclick=()=>{view.follow=true;view.r=.4;view.ph=1.0;$('me').style.displa
 // the picture always takes the canvas's real size on screen, checked every frame: fold, rotation, split view, Safari bars
 let sw=0,sh=0,sp=0;function resize(){const w=cv.clientWidth||innerWidth,h=cv.clientHeight||innerHeight,p=Math.min(w*h>9e5?2:2.5,window.devicePixelRatio||1);if(!w||!h||(w===sw&&h===sh&&p===sp))return;sw=w;sh=h;sp=p;R.setPixelRatio(p);R.setSize(w,h,false);cam.aspect=w/h;cam.fov=Math.max(46,Math.min(62,74-26*w/h));
   // wide screens: panels stand on the left, so the rider moves to the middle of the free part
-  if(w>=700)cam.setViewOffset(w,h,-Math.min(200,w*.2),0,w,h);else cam.clearViewOffset();cam.updateProjectionMatrix();forkTop()}
+  const m=$('bot').getBoundingClientRect();if(w>=580)cam.setViewOffset(w,h,-Math.round(m.right/2),h<720?40:0,w,h);else cam.setViewOffset(w,h,0,h<720?95:70,w,h);cam.updateProjectionMatrix();forkTop()}
 function forkTop(){const m=$('man').getBoundingClientRect();$('fork').style.top=m.bottom+8+'px'}
 addEventListener('resize',resize);resize();
 function ribbon(list,w,up){const P=[],I=[];let n=0;for(const pts of list){const q=[];for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],k=Math.max(1,Math.ceil(dist(a,b)/10));for(let j=0;j<k;j++)q.push([a[0]+(b[0]-a[0])*j/k,a[1]+(b[1]-a[1])*j/k])}q.push(pts[pts.length-1]);
@@ -180,23 +180,36 @@ const code=t=>{let m=/^(\d+)([a-h]?)$/i.exec(t);if(m)return num(+m[1])+(m[2]?' '
 const de=t=>({de:t.replace(/\s*[\/;].*$/,'').replace(/\s*\(.*?\)/g,'').trim()});
 const sayP=(g,d,pre='')=>{const n=g>=0?gname(g):'',c=n&&code(n),o=!n?[DN[d]+'.']:c?[DN[d]+' '+c+'.']:[DN[d],de(n)];return pre?[pre+',',...o]:o};
 const sayL=(i,pre)=>{const n=D.lifts[i].lab,c=code(n);return c?[pre+' '+c+'.']:[pre,de(n)]};
-let ac=null,src=null,talk=0;const bufs={},vkey=x=>typeof x==='string'?'ru|'+x:'de|'+x.de;
-function unlock(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();const b=ac.createBufferSource();b.buffer=ac.createBuffer(1,1,22050);b.connect(ac.destination);b.start()}catch(e){}}
-function hush(){talk++;if(src){try{src.onended=null;src.stop()}catch(e){}src=null}try{speechSynthesis.cancel()}catch(e){}}
-let busyTill=0;
-async function clip(x){const k=vkey(x);if(bufs[k])return bufs[k];const b=window.VOICE&&window.VOICE[k];if(!b||!ac)return null;const a=atob(b),u=new Uint8Array(a.length);for(let i=0;i<a.length;i++)u[i]=a.charCodeAt(i);return bufs[k]=await new Promise((ok,no)=>{const p=ac.decodeAudioData(u.buffer,ok,no);if(p&&p.catch)p.catch(no)}).catch(()=>null)}
+let ac=null,src=null,talk=0,tagEl=null;const bufs={},vkey=x=>typeof x==='string'?'ru|'+x:'de|'+x.de;
+// called inside a tap: phones allow sound only then. "playback" also speaks with the ring switch on silent
+function unlock(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  try{if(!ac||ac.state==='closed')ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume().catch(()=>{});const b=ac.createBufferSource();b.buffer=ac.createBuffer(1,1,24000);b.connect(ac.destination);b.start()}catch(e){}
+  try{if(!tagEl){tagEl=new Audio();tagEl.setAttribute('playsinline','');tagEl.src=wavUrl(new Float32Array(600));const p=tagEl.play();p&&p.catch(()=>{})}}catch(e){}}
+// a permission window, a call or a locked screen pauses the sound: every next tap and every return wakes it
+let woke=false;for(const t of['touchend','click'])document.addEventListener(t,()=>{if(voice&&mode&&(!ac||ac.state!=='running'))unlock()},true);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ac&&ac.state!=='running')ac.resume().catch(()=>{})});
+function hush(){talk++;if(src){try{src.onended=null;src.stop()}catch(e){}src=null}try{tagEl&&tagEl.pause()}catch(e){}try{speechSynthesis.cancel()}catch(e){}}
+let busyTill=0;const nap=t=>new Promise(k=>setTimeout(k,t));
+// clips are IMA ADPCM and unpacked right here, so no phone codec can refuse them
+const IX=[-1,-1,-1,-1,2,4,6,8],ST=[7];{const t='8 9 10 11 12 13 14 16 17 19 21 23 25 28 31 34 37 41 45 50 55 60 66 73 80 88 97 107 118 130 143 157 173 190 209 230 253 279 307 337 371 408 449 494 544 598 658 724 796 876 963 1060 1166 1282 1411 1552 1707 1878 2066 2272 2499 2749 3024 3327 3660 4026 4428 4871 5358 5894 6484 7132 7845 8630 9493 10442 11487 12635 13899 15289 16818 18500 20350 22385 24623 27086 29794 32767';ST.push(...t.split(' ').map(Number))}
+function unpack(b){const a=atob(b),n=a.length/1024|0,o=new Float32Array(n*2041);let w=0;for(let k=0;k<n;k++){let q=k*1024,p=a.charCodeAt(q)|a.charCodeAt(q+1)<<8,x=a.charCodeAt(q+2);if(p>32767)p-=65536;o[w++]=p/32768;for(let i=4;i<1024;i++){const c=a.charCodeAt(q+i);for(const v of[c&15,c>>4]){const s=ST[x];let d=s>>3;if(v&1)d+=s>>2;if(v&2)d+=s>>1;if(v&4)d+=s;p=Math.max(-32768,Math.min(32767,v&8?p-d:p+d));x=Math.max(0,Math.min(88,x+IX[v&7]));o[w++]=p/32768}}}return o}
+function wavUrl(f){const b=new DataView(new ArrayBuffer(44+f.length*2)),T=(o,t)=>{for(let i=0;i<t.length;i++)b.setUint8(o+i,t.charCodeAt(i))};T(0,'RIFF');b.setUint32(4,36+f.length*2,true);T(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,24000,true);b.setUint32(28,48000,true);b.setUint16(32,2,true);b.setUint16(34,16,true);T(36,'data');b.setUint32(40,f.length*2,true);for(let i=0;i<f.length;i++)b.setInt16(44+i*2,f[i]*32767,true);return URL.createObjectURL(new Blob([b.buffer],{type:'audio/wav'}))}
+async function clip(x){const k=vkey(x);if(bufs[k])return bufs[k];for(let i=0;i<25&&!window.VOICE;i++)await nap(200);const b=window.VOICE&&window.VOICE[k];return b?bufs[k]=unpack(b):null}
+// true when the sound really went out
+async function play(f){if(ac&&ac.state!=='running')await Promise.race([ac.resume().catch(()=>{}),nap(400)]);const ms=f.length/24+350;
+  if(ac&&ac.state==='running'){const b=ac.createBuffer(1,f.length,24000);b.getChannelData(0).set(f);await new Promise(ok=>{src=ac.createBufferSource();src.buffer=b;src.connect(ac.destination);src.onended=ok;src.start();setTimeout(ok,ms)});return true}
+  try{const u=wavUrl(f);tagEl=tagEl||new Audio();tagEl.src=u;await tagEl.play();await new Promise(ok=>{tagEl.onended=ok;setTimeout(ok,ms)});URL.revokeObjectURL(u);return true}catch(e){return false}}
+let sound='';
 function synth(x){return new Promise(ok=>{try{const g=typeof x!=='string',u=new SpeechSynthesisUtterance(g?x.de:x),L=g?'de':'ru',v=speechSynthesis.getVoices().filter(v=>v.lang.startsWith(L)),q=v.find(v=>/premium|enhanced|siri/i.test(v.name+v.voiceURI))||v.find(v=>/Anna|Milena|Katya/.test(v.name))||v[0];u.lang=g?'de-DE':'ru-RU';if(q)u.voice=q;u.onend=u.onerror=ok;speechSynthesis.speak(u);setTimeout(ok,6000)}catch(e){ok()}})}
 // soft messages wait for silence and are dropped when something is being said
 async function speak(list,soft){if(!voice)return;list=[].concat(list).filter(Boolean);window.__said&&window.__said.push(list.map(x=>typeof x==='string'?x:x.de).join(' '));window.__segs&&list.forEach(x=>window.__segs.add(vkey(x)));if(soft&&performance.now()<busyTill)return;hush();const id=talk;busyTill=performance.now()+list.length*1500;
-  try{if(ac&&ac.state!=='running')await ac.resume()}catch(e){}
-  for(const x of list){const b=await clip(x);if(id!==talk)return;if(b)await new Promise(ok=>{src=ac.createBufferSource();src.buffer=b;src.connect(ac.destination);src.onended=ok;src.start();setTimeout(ok,b.duration*1000+400)});else await synth(x);if(id!==talk)return;src=null;if(typeof x!=="string"||/\.$/.test(x))await new Promise(k=>setTimeout(k,140))}if(id===talk)busyTill=0}
+  for(const x of list){const b=await clip(x);if(id!==talk)return;if(b){const ok=await play(b);sound=ok?'ok':'blocked';if(!ok&&id===talk){busyTill=0;return}}else await synth(x);if(id!==talk)return;src=null;if(typeof x!=='string'||/\.$/.test(x))await nap(90)}if(id===talk)busyTill=0}
 const liftGo=i=>{const L=D.lifts[i];return L?L.lab:''};
 let forkKey='';function showFork(list,d){const key=list?list.map(x=>x.html).join():'';if(key===forkKey)return;forkKey=key;for(const c of[...forkG.children]){forkG.remove(c);c.material.map.dispose()}$('fork').style.display=list?'flex':'none';if(list)forkTop();$('fork').innerHTML=list?list.map(x=>`<div class="glass">${x.html}</div>`).join(''):'';
   if(list)for(const x of list){const s=sign(x.sign,COL[x.d],'#fff',.042);const q=XY[x.end];s.position.copy(V(q[0],q[1],.006));forkG.add(s)}}
 const side=(b,all,h)=>{const o=all.map(x=>norm(x.b-h)).sort((p,q)=>p-q),k=o.indexOf(norm(b.b-h));return k===0?'Левее':k===o.length-1?'Правее':'Прямо'},ROT={Левее:-45,Прямо:0,Правее:45};
 // the whole way down from here to the lift it ends at
 function toBottom(b){let u=b.end,l=45,red=0,bk=0;for(let n=0;n<4000&&way[u];n++){const e=way[u];l+=e.len;if(e.k==='p'){if(e.d==='intermediate')red+=e.len;if(e.d==='advanced')bk+=e.len}u=e.to}return{l,red:b.e.d==='intermediate'||b.e.d==='advanced'?0:red,bk:b.e.d==='advanced'?0:bk,lift:toLift[b.end]}}
-function describe(f,h){return f.sort((a,b)=>norm(a.b-h)-norm(b.b-h)).slice(0,3).map(b=>{const w=toBottom(b),sd=side(b,f,h),l=w.lift;return{d:b.e.d,end:b.end,sd,b,w,sign:(gname(b.e.g)||DN[b.e.d])+(l>=0?' → '+D.lifts[l].lab:''),html:`<div class="op" style="--c:${COL[b.e.d]}"><b><svg viewBox="0 0 24 24" style="transform:rotate(${ROT[sd]}deg)"><path d="M12 21V4M5 11l7-7 7 7"/></svg>${sd}</b><p>${tag(b.e.g,b.e.d)}${DN[b.e.d]}</p>${l>=0?`<small>${m10(w.l)} до подъёмника ${esc(D.lifts[l].lab)}</small>`:''}${w.bk>40?`<small class="w">ниже есть чёрная</small>`:w.red>40?`<small class="w">ниже красная ${m10(w.red)}</small>`:''}</div>`}})}
+function describe(f,h){return f.sort((a,b)=>norm(a.b-h)-norm(b.b-h)).slice(0,3).map(b=>{const w=toBottom(b),sd=side(b,f,h),l=w.lift;return{d:b.e.d,end:b.end,sd,b,w,sign:(gname(b.e.g)||DN[b.e.d])+(l>=0?' → '+D.lifts[l].lab:''),html:`<div class="op f" style="--c:${COL[b.e.d]}"><b><svg viewBox="0 0 24 24" style="transform:rotate(${ROT[sd]}deg)"><path d="M12 21V4M5 11l7-7 7 7"/></svg>${sd}</b><p>${tag(b.e.g,b.e.d)}${DN[b.e.d]}</p>${l>=0?`<small class="n">${m10(w.l)} до подъёмника ${esc(D.lifts[l].lab)}</small>`:''}${w.bk>40?`<small class="w">ниже есть чёрная</small>`:w.red>40?`<small class="w">ниже красная ${m10(w.red)}</small>`:''}</div>`}})}
 // a fork matters only if the ways differ: colour, number, or the lift they end at
 const optKey=b=>{const w=toBottom(b);return b.e.d+'|'+(w.red>40)+'|'+(w.bk>40)},matters=f=>{if(new Set(f.map(optKey)).size>1)return true;const n=f.map(b=>gname(b.e.g));if(n.every(Boolean)&&new Set(n).size>1)return true;const l=f.map(b=>toLift[b.end]);return l.some((x,i)=>i&&x!==l[0]&&x>=0&&l[0]>=0&&dist(D.lifts[x].p[0],D.lifts[l[0]].p[0])>260)};
 const sayOpt=z=>z.flatMap(x=>[...sayP(x.b.e.g,x.b.e.d,x.sd),...(z.some(y=>y!==x&&y.d===x.d&&(gname(y.b.e.g)===gname(x.b.e.g)||!gname(y.b.e.g)||!gname(x.b.e.g))&&y.w.lift!==x.w.lift)&&x.w.lift>=0?sayL(x.w.lift,'К подъёмнику'):[]),x.w.bk>40?'Ниже есть чёрная.':x.w.red>40?'Ниже есть красная.':null]);
@@ -207,18 +220,18 @@ const topC={};function fromTop(i){const key=resort+i;if(topC[key])return topC[ke
     const m=Object.entries(by).sort((x,y)=>y[1]-x[1])[0][0].split('|');o.push({n,T,l,red,bk,g:+m[0],d:m[1],end:pt,h:bk>40?2:red>40?1:0})});
   o.sort((a,b)=>(b.n===i)-(a.n===i)||a.h-b.h||b.l-a.l);const z=[];for(const x of o)if(!z.some(y=>dist(XY[x.T.a0],XY[y.T.a0])<260||(y.g===x.g&&y.h<=x.h&&y.end===x.end)))z.push(x);
   return topC[key]=z.slice(0,3).sort((a,b)=>a.h-b.h).map(x=>{const note=x.h===2&&x.d!=='advanced'?['есть чёрная '+m10(x.bk),'Ниже есть чёрная.']:x.h===1&&x.d!=='intermediate'?['есть красная '+m10(x.red),'Ниже есть красная.']:x.h===0?['вся синяя',null]:['',null];
-    return{d:x.d,end:x.end,x,sign:(gname(x.g)||DN[x.d])+' → '+x.T.lab,say:[...sayP(x.g,x.d),...sayL(x.n,'К подъёмнику'),note[1]],html:`<div class="op" style="--c:${COL[x.d]}"><p style="margin:0">${tag(x.g,x.d)}${DN[x.d]}</p><b style="font-size:16px;margin-top:4px"><svg viewBox="0 0 24 24" style="transform:rotate(${deg(norm(brg(XY[L.b0],XY[x.end])-h))}deg)"><path d="M12 21V4M5 11l7-7 7 7"/></svg>${m10(x.l)}</b><small>к подъёмнику ${esc(x.T.lab)}</small>${note[0]?`<small class="${x.h&&note[1]?'w':''}">${note[0]}</small>`:''}</div>`}})}
+    return{d:x.d,end:x.end,x,sign:(gname(x.g)||DN[x.d])+' → '+x.T.lab,say:[...sayP(x.g,x.d),...sayL(x.n,'К подъёмнику'),note[1]],html:`<div class="op" style="--c:${COL[x.d]}"><p style="margin:0">${tag(x.g,x.d)}${DN[x.d]}</p><b style="font-size:16px;margin-top:4px"><svg viewBox="0 0 24 24" style="transform:rotate(${deg(norm(brg(XY[L.b0],XY[x.end])-h))}deg)"><path d="M12 21V4M5 11l7-7 7 7"/></svg>${m10(x.l)}</b><small class="n">к подъёмнику ${esc(x.T.lab)}</small>${note[0]?`<small class="${x.h&&note[1]?'w':'n'}">${note[0]}</small>`:''}</div>`}})}
 function lookAhead(){// no destination: follow the current piste to the next fork
   let u=-1,bd=60;for(let i=0;i<XY.length;i++){const d=dist(XY[i],pos.p);if(d<bd&&adj[i].some(e=>e.k==='p')){bd=d;u=i}}if(u<0)return null;let from=-1,l=0,cur=null;const seen=new Set([u]);
   for(let n=0;n<700;n++){const f=forkAt(u,from);if(f&&(l>12||n===0)){const h=from>=0?brg(XY[from],XY[u]):pos.h;if(matters(f))return{l,f,h,u,cur}}
     const o=adj[u].filter(e=>e.k==='p'&&!seen.has(e.to)&&HT[e.to]-HT[u]<3);if(!o.length)return{l,end:u,cur};const h=from>=0?brg(XY[from],XY[u]):pos.h;o.sort((a,b)=>Math.abs(norm(brg(XY[u],XY[a.to])-h))-Math.abs(norm(brg(XY[u],XY[b.to])-h)));cur=cur||o[0];l+=o[0].len;from=u;u=o[0].to;seen.add(u)}return null}
 let lastOpt=['',[0,0]],lastFree='',curG='',curN=0,topKey='';
-function tick(){if(!pos.p||!D)return;$('i2').textContent=dest?'Едем: '+dest.lab:NM[resort];$('stop').style.display=dest?'':'none';
-  if(away){const b=BOX[resort],k=dist(pos.p,[(b[0]+b[1])/2,(b[2]+b[3])/2])/1000;card(FLAG,0,'Ты ещё не на склоне','До '+NM[resort]+' '+Math.round(k)+' км по прямой','GPS работает. Приедешь, и я сам переключусь на карту склона.');$('i1').textContent='В пути';$('i2').textContent='Пока можно посмотреть демо';showFork(null);return}
+function tick(){if(!pos.p||!D)return;stat();
+  if(away){const b=BOX[resort],k=dist(pos.p,[(b[0]+b[1])/2,(b[2]+b[3])/2])/1000;card(FLAG,0,'Ты ещё не на горе','До '+NM[resort]+' '+Math.round(k)+' км по прямой','Приедешь, и карта включится сама');$('i1').textContent='В пути';showFork(null);return}
   if(dest&&!route){route=makeRoute(dest);drawRoute()}
   if(route){let[o,s]=locate();const lim=Math.max(45,pos.acc*2);if(o>lim)offN++;else{offN=0;route.s=Math.max(s,route.s-60)}route.off=offN;
     if(offN>5&&pos.acc<60){offN=0;stats.reroute++;route=makeRoute(dest);drawRoute();speak('Новый маршрут.');if(!route){card(FLAG,0,'Нет пути','Отсюда не проложить маршрут','Выбери другую цель');return}s=0}
-    const left=route.L-route.s;if(left<30){card(FLAG,0,'Приехали',esc(dest.lab));speak('Приехали.');route=null;dest=null;store.set('dest','');drawRoute();showFork(null);$('i1').textContent='Готово';$('i2').textContent=NM[resort];$('stop').style.display='none';return}
+    const left=route.L-route.s;if(left<30){card(FLAG,0,'Приехали',esc(dest.lab));speak('Приехали.');route=null;dest=null;store.set('dest','');drawRoute();showFork(null);stat();$('i1').textContent='Готово';return}
     let done=0;for(let i=1;i<route.cum.length;i++)if(route.cum[i]>route.s){done=i;break}const lg=String(route.legs[done]);
     const t=route.sec*left/route.L;$('i1').textContent=mins(t)+' · '+m10(left);
     let n=route.man.find(m=>m.s>route.s+(m.lift!==undefined?-25:4))||route.man[route.man.length-1];let d=n.s-route.s;
@@ -247,25 +260,26 @@ function openDest(){if(!pos.p||busy)return;if(away){$('dl').innerHTML='<p>Ты �
   const html=(r,i)=>`<button class="d" data-i="${i}"><i style="background:${['#2f7dff','#ff3b3b','#000;box-shadow:0 0 0 1.5px #fff'][r.h]}"></i><div><b>${esc(r.t.lab)}</b><span>${['по синим','красная: '+m10(r.rd),'есть чёрная'][r.h]}${r.lift?' · подъёмников: '+r.lift:''}</span></div><em>${mins(r.sec)}</em></button>`;
   $('dl').innerHTML='<div class="h">К подъёмнику</div>'+ls.map((r,i)=>html(r,i+st.length)).join('')+'<div class="h">Домой: поезд, автобус, гондола</div>'+st.map(html).join('');
   $('dl').querySelectorAll('.d').forEach(b=>b.onclick=()=>{$('dest').classList.remove('on');if(sim){sim.stage=5;sim.path=null;simGo(all[b.dataset.i].t)}else go(all[b.dataset.i].t)});$('dest').classList.add('on')}
-$('to').onclick=openDest;
+$('to').onclick=()=>mode==='wait'?startGps():openDest();
 const isOn=i=>$(i).classList.contains('on'),shut=i=>$(i).classList.remove('on');
 function stopRoute(){dest=null;route=null;offN=0;store.set('dest','');drawRoute();showFork(null);hush();tick()}
 function endDemo(){sim=null;mode='';hush();route=null;dest=null;drawRoute();showFork(null);cap('');pos.p=null;hist=[];away=false;onLift=lock=-1;meG.visible=false;home()}
-function home(){$('resume').style.display=mode==='gps'?'':'none';$('gps').style.display=mode==='gps'?'none':'';$('note').textContent=NOTE;$('start').classList.add('on')}
-const NOTE=$('note').textContent;
+function home(){if(mode==='wait'){if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;mode='';gps='';0}stat();$('resume').style.display=mode==='gps'?'':'none';$('gps').style.display=mode==='gps'?'none':'';$('start').classList.add('on')}
 // one way back from everywhere: sheet, then route, then demo, then the start screen
 function back(){if(isOn('wx'))shut('wx');else if(isOn('dest'))shut('dest');else if(isOn('start')){if(mode==='gps')shut('start')}else if(sim)endDemo();else if(dest)stopRoute();else home()}
 $('bk').onclick=back;$('stop').onclick=()=>sim?endDemo():stopRoute();$('resume').onclick=()=>shut('start');document.querySelectorAll('.x').forEach(b=>b.onclick=back);
 document.querySelectorAll('.sheet').forEach(e=>e.addEventListener('click',v=>{if(v.target===e)back()}));addEventListener('keydown',e=>{if(e.key==='Escape')back()});
 document.querySelectorAll('#lv button').forEach(b=>b.onclick=()=>{level=+b.dataset.l;store.set('level',level);if(dest){route=makeRoute(dest);drawRoute();if(sim)sim.s=0}openDest()});
 const VON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6M19.500 6.500a8 8 0 0 1 0 11"/></svg>',VOF=VON.replace('M17 9a4 4 0 0 1 0 6M19.500 6.500a8 8 0 0 1 0 11','M17 9l5 6M22 9l-5 6').replace('zM17','zM17');
-const vb=()=>{$('vo').innerHTML=voice?VON:VOF;$('vo').style.color=voice?'':'var(--m)';$('vo').setAttribute('aria-pressed',voice)};vb();$('vo').onclick=()=>{voice=!voice;store.set('voice',voice?'1':'0');vb();unlock();if(voice)speak('Голос включён.');else hush()};
+const vb=()=>{$('vo').innerHTML=voice?VON:VOF;$('vo').style.color=voice?'':'var(--m)';$('vo').setAttribute('aria-pressed',voice)};vb();$('vo').onclick=()=>{voice=!voice;store.set('voice',voice?'1':'0');vb();unlock();if(voice)tip('Голос включён');hello()};
 
+let tipT=0;function tip(t){$('tip').textContent=t;$('tip').style.display='block';clearTimeout(tipT);tipT=setTimeout(()=>$('tip').style.display='none',3000)}
+async function hello(){if(!voice){hush();tip('Голос выключен');return}sound='';await speak('Голос включён.');if(sound==='blocked')tip('Телефон не дал включить звук. Нажми на значок голоса')}
 function saved(){try{const x=JSON.parse(store.get('dest',''));return x&&Date.now()-x.t<6*36e5?x:null}catch(e){return null}}
 function resume(){const x=saved();if(!x||x.r!==resort||dest)return;const L=D.lifts.find(l=>l.full===x.l),q=D.stops.find(a=>a.n===x.l);if(L)go({i:L.a0,lab:L.full,li:D.lifts.indexOf(L)});else if(q)go({i:q.i,lab:q.n})}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();location.reload()});
 function cap(t){$('cap').textContent=t;$('cap').style.display=t?'block':'none'}
-setInterval(()=>{if(mode!=='gps'||!pos.p)return;const g=(performance.now()-lastT)/1000;cap(g>12?'Нет сигнала GPS уже '+Math.round(g)+' с. Показываю последнее место.':pos.acc>60&&!away?'GPS неточный: ±'+Math.round(pos.acc)+' м':'')},1000);
+setInterval(()=>{if(mode)stat()},1000);
 // ---------- load ----------
 const cache={};
 function load(r){return new Promise((ok,no)=>{const use=()=>{D=cache[r];const b=atob(D.hb),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);Hs=new Uint16Array(u.buffer);Ec=D.E0+D.W/200;Nc=D.NT-D.H/200;
@@ -275,12 +289,24 @@ function load(r){return new Promise((ok,no)=>{const use=()=>{D=cache[r];const b=
 let ready=load(resort);
 async function awake(){try{await navigator.wakeLock.request('screen')}catch(e){}}document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode)awake()});
 function begin(){$('start').classList.remove('on');view.follow=true;view.r=.4;view.ph=1.0;awake()}
-$('gps').onclick=async()=>{const n=$('note');unlock();try{const o=window.DeviceOrientationEvent;if(o&&o.requestPermission)await o.requestPermission().catch(()=>{});addEventListener('deviceorientation',e=>{if(e.webkitCompassHeading!=null)compass=e.webkitCompassHeading*Math.PI/180})}catch(e){}
-  await ready;if(!navigator.geolocation){n.textContent='GPS здесь недоступен. Посмотри демо.';return}n.textContent='Ищу GPS…';let ok=false;if(watch!=null)navigator.geolocation.clearWatch(watch);
-  watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(!ok){ok=true;mode='gps';sim=null;said='';cap('');route=null;dest=null;drawRoute();pos.p=null;shut('dest');begin();setTimeout(resume,1500);weather()}fix(...toLV(c.latitude,c.longitude),c.accuracy,c.speed,c.heading)},e=>{if(!ok)n.textContent=e.code===1?'Доступ к геолокации закрыт. Внутри Claude он не работает никогда, а на своём сайте включи: Настройки → Конфиденциальность → Службы геолокации → Safari.':'GPS пока не ловит. Выйди под открытое небо и нажми ещё раз.'},{enableHighAccuracy:true,maximumAge:0,timeout:20000})};
+// the menu goes away at once; the card on top and the dot below always tell what GPS is doing
+let gps='';const PIN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.300 7-11.500A7 7 0 0 0 5 9.500C5 14.700 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.400"/></svg>';
+function gpsCard(){if(mode!=='wait')return;const inC=/claude/.test(location.hostname);
+  if(gps==='ask')card(PIN,0,'Жду геолокацию','Разреши доступ, если телефон спросит','');
+  if(gps==='weak')card(PIN,0,'GPS пока не ловит','Доступ есть. Выйди под открытое небо, я продолжаю искать','');
+  if(gps==='deny')card(PIN,0,'Нет доступа к геолокации',inC?'Внутри Claude она не работает. Открой навигатор на своём сайте':'Настройки → Конфиденциальность → Службы геолокации → Safari','');
+  if(gps==='none')card(PIN,0,'Геолокации здесь нет','Посмотри демо-поездку','')}
+function stat(){document.body.classList.toggle('idle',!mode);let c='#8a8d98',t='GPS выключен';if(mode==='wait'){if(gps==='ask'){c='#ffb020';t='GPS: жду доступ'}else if(gps==='weak'){c='#ffb020';t='GPS: ищу спутники'}else{c='#ff5a4e';t='GPS: нет доступа'}}
+  else if(mode==='gps'){const g=(performance.now()-lastT)/1000;if(g>12){c='#ff5a4e';t='GPS пропал '+Math.round(g)+' с назад'}else{c=pos.acc>60?'#ffb020':'#35d07f';t='GPS работает, ±'+Math.max(1,Math.round(raw?raw[2]:pos.acc))+' м'}}else if(mode==='demo'){c='#5ab0ff';t='Демо, '+NM[resort]}
+  $('dot').style.background=c;$('i2').textContent=dest?dest.lab:t;const again=mode==='wait'&&(gps==='deny'||gps==='none');$('to').textContent=again?'Ещё раз':'Цель';$('to').style.display=dest||(mode==='wait'&&!again)||(mode==='gps'&&away)?'none':'';$('stop').style.display=dest?'':'none';if(mode==='wait')$('i1').textContent='Нет позиции'}
+function startGps(){unlock();sim=null;route=null;dest=null;if(D)drawRoute();showFork(null);cap('');pos.p=null;hist=[];meG.visible=false;mode='wait';gps='ask';$('start').classList.remove('on');view.follow=false;$('me').style.display='none';awake();gpsCard();stat();hello();
+  try{const o=window.DeviceOrientationEvent;if(o&&o.requestPermission)o.requestPermission().catch(()=>{});addEventListener('deviceorientation',e=>{if(e.webkitCompassHeading!=null)compass=e.webkitCompassHeading*Math.PI/180})}catch(e){}
+  if(!navigator.geolocation){gps='none';gpsCard();stat();return}if(watch!=null)navigator.geolocation.clearWatch(watch);let first=true;
+  watch=navigator.geolocation.watchPosition(async p=>{await ready;if(mode!=='gps'&&mode!=='wait')return;const c=p.coords;if(first){first=false;mode='gps';gps='ok';said='';pos.p=null;view.follow=true;view.r=.4;view.ph=1;tip('Геолокация включена');setTimeout(resume,1500);weather()}fix(...toLV(c.latitude,c.longitude),c.accuracy,c.speed,c.heading);stat()},e=>{if(mode!=='wait')return;gps=e.code===1?'deny':'weak';gpsCard();stat()},{enableHighAccuracy:true,maximumAge:0,timeout:20000})}
+$('gps').onclick=startGps;
 let sim=null,watch=null;
 const TRIP={flums:['Flumserberg, Tannenboden','B2'],lenz:['Lenzerheide/Lai, Rothornbahn','Rothorn 1']};
-$('demo').onclick=async()=>{unlock();await ready;if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}mode='demo';route=null;dest=null;drawRoute();pos.p=null;hist=[];begin();said='';lastFree='';topKey='';sim={stage:0,t:0,s:0,path:null,last:performance.now()};window.__sim=sim};
+$('demo').onclick=async()=>{unlock();await ready;if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}mode='demo';route=null;dest=null;drawRoute();pos.p=null;hist=[];$('me').style.display='none';begin();said='';lastFree='';topKey='';sim={stage:0,t:0,s:0,path:null,last:performance.now()};window.__sim=sim;stat();hello()};
 function simGo(t){go(t);store.set('dest','');sim.s=0;sim.t=0}
 // the demo rides without a destination, the way it works on the mountain; sim.path only moves the rider
 setInterval(()=>{if(!sim||!D||isOn('dest')||isOn('start')||isOn('wx'))return;const now=performance.now(),dt=Math.min(.5,(now-sim.last)/1000);sim.last=now;sim.t+=dt;const S0=D.stops.find(x=>x.n===TRIP[resort][0]),L=D.lifts.find(l=>l.lab===TRIP[resort][1]),ride=t=>{sim.path=makeRoute(t);sim.s=0;sim.t=0};
@@ -331,5 +357,5 @@ function frame(now){requestAnimationFrame(frame);resize();if(!D)return;
   R.clear();R.render(S,cam);R.clearDepth();R.render(top3,cam)}
 requestAnimationFrame(frame);
 if('serviceWorker'in navigator&&location.protocol==='https:'&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.__nav={cam,R,pos,get route(){return route},get dest(){return dest},get away(){return away},get onLift(){return onLift},stats,setLevel:l=>level=l,setMode:m=>mode=m,net:()=>({n:XY.length,adj,XY}),fix,go,D:()=>D,search,trace,startNodes,back,isOn,fromTop,forkAt,branch,describe,sayOpt,sayP,sayL,sayDest,speak,load:k=>{resort=k;return load(k)},get wx(){return wx},get sim(){return sim},vkey,num,toLift:()=>toLift,mk:t=>makeRoute(t),setRoute:x=>{route=x},rst:()=>{lastFree=topKey=said=''}};
+window.__nav={cam,R,pos,get route(){return route},get dest(){return dest},get away(){return away},get onLift(){return onLift},stats,setLevel:l=>level=l,setMode:m=>mode=m,net:()=>({n:XY.length,adj,XY}),fix,go,D:()=>D,search,trace,startNodes,back,isOn,fromTop,forkAt,branch,describe,sayOpt,sayP,sayL,sayDest,speak,get mode(){return mode},load:k=>{resort=k;return load(k)},get wx(){return wx},get sim(){return sim},get sound(){return sound},get ac(){return ac},vkey,num,toLift:()=>toLift,mk:t=>makeRoute(t),setRoute:x=>{route=x},rst:()=>{lastFree=topKey=said=''}};
 }
